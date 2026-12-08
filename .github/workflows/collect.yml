@@ -1,0 +1,54 @@
+name: 이슈 수집 & 배포
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"     # 20분마다 (GitHub 사정에 따라 몇 분 늦을 수 있음)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -U yt-dlp
+      - name: 썸네일 캐시
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: imgs-${{ github.run_id }}
+          restore-keys: imgs-
+      - name: 뉴스·영상 수집
+        env:
+          TZ: Asia/Seoul
+          PYTHONIOENCODING: utf-8
+        run: |
+          cp -r static _site
+          python -X utf8 collect.py _site/data
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
